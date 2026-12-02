@@ -1,0 +1,57 @@
+name: Air Quality Globe
+
+# Rebuilds the global air-quality snapshot from the Copernicus CAMS forecast
+# (via the Open-Meteo API) and publishes the globe/ app to GitHub Pages.
+#
+# One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+
+on:
+  schedule:
+    # Four times a day so new CAMS model runs (00/12 UTC) show up within ~6 h.
+    - cron: '17 1,7,13,19 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'globe/**'
+      - 'scripts/**'
+      - '.github/workflows/air-quality-globe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build global snapshot (~4,600 points, paced to the free API limits)
+        run: node scripts/build-snapshot.mjs --out globe/data
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: globe
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
